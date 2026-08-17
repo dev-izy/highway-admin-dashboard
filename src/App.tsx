@@ -15,7 +15,8 @@ interface Incident {
   status: 'Pending' | 'Dispatched' | 'Resolved';
 }
 
-const SERVER_URL = 'http://localhost:5000';
+// Live production Railway URL
+const SERVER_URL = 'https://highway-backend-production.up.railway.app';
 
 export default function AdminDashboard() {
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -23,7 +24,7 @@ export default function AdminDashboard() {
 
   // Load existing incidents & set up real-time socket listeners
   useEffect(() => {
-    // 1. Fetch initial records
+    // 1. Fetch initial records from Railway
     axios.get(`${SERVER_URL}/api/incidents`)
       .then((res) => {
         setIncidents(res.data);
@@ -31,8 +32,10 @@ export default function AdminDashboard() {
       })
       .catch((err) => console.error('Error fetching incidents:', err));
 
-    // 2. Connect WebSockets
-    const socket = io(SERVER_URL);
+    // 2. Connect WebSockets to Railway backend
+    const socket = io(SERVER_URL, {
+      transports: ['websocket', 'polling']
+    });
 
     socket.on('new_incident', (newInc: Incident) => {
       setIncidents((prev) => [newInc, ...prev]);
