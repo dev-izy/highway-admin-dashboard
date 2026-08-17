@@ -135,7 +135,6 @@ export default function AdminDashboard() {
                   GPS: {Number(selectedIncident.latitude).toFixed(4)}, {Number(selectedIncident.longitude).toFixed(4)} • Reported at {selectedIncident.timestamp}
                 </p>
               </div>
-
               <div style={{ display: 'flex', gap: '10px' }}>
                 {selectedIncident.status === 'Pending' && (
                   <button
