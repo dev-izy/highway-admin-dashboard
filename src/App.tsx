@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import { io } from 'socket.io-client';
 import axios from 'axios';
@@ -16,7 +16,71 @@ interface Incident {
   image?: string;
 }
 
-const SERVER_URL = 'https://highway-backend-production.up.railway.app';
+const SERVER_URL = 'url_to_your_backend_server'; // https://highway-backend-production.up.railway.app
+
+// 6 Dummy Initial Incidents (Nigerian Highways)
+const INITIAL_DUMMY_INCIDENTS: Incident[] = [
+  {
+    id: 'INC-101',
+    highway: 'Odogbolu, Ogun State',
+    severity: 'Severe / Fatal',
+    description: 'car accident',
+    latitude: 6.6521,
+    longitude: 3.3822,
+    timestamp: '10:14 AM',
+    status: 'Pending',
+  },
+  {
+    id: 'INC-102',
+    highway: 'Odogbolu, Ogun State',
+    severity: 'Moderate',
+    description: 'Bike collision',
+    latitude: 9.2501,
+    longitude: 7.3711,
+    timestamp: '10:32 AM',
+    status: 'Dispatched',
+  },
+  {
+    id: 'INC-103',
+    highway: 'Ore-Benin Highway (Ofosu Axis)',
+    severity: 'Minor',
+    description: 'Broken down heavy-duty truck creating bottleneck near police checkpoint.',
+    latitude: 6.7118,
+    longitude: 4.9621,
+    timestamp: '11:05 AM',
+    status: 'Pending',
+  },
+  {
+    id: 'INC-104',
+    highway: 'Lekki-Epe Expressway (Ajah Flyover)',
+    severity: 'Moderate',
+    description: 'Sedan hit inner median barrier. Minor injuries reported, paramedics requested.',
+    latitude: 6.4688,
+    longitude: 3.5623,
+    timestamp: '11:20 AM',
+    status: 'Dispatched',
+  },
+  {
+    id: 'INC-105',
+    highway: 'Enugu-Onitsha Expressway (Awka Bypass)',
+    severity: 'Severe / Fatal',
+    description: 'Head-on collision between a tipper and a SUV. Immediate rescue squad needed.',
+    latitude: 6.2105,
+    longitude: 7.0722,
+    timestamp: '11:45 AM',
+    status: 'Pending',
+  },
+  {
+    id: 'INC-106',
+    highway: 'Sagamu-Ikorodu Road (Ogijo Junction)',
+    severity: 'Minor',
+    description: 'Two cars side-swiped. Driver argument causing slow movement.',
+    latitude: 6.6811,
+    longitude: 3.5112,
+    timestamp: '12:02 PM',
+    status: 'Pending',
+  },
+];
 
 export default function AdminDashboard() {
   // Auth state
@@ -26,20 +90,25 @@ export default function AdminDashboard() {
   const [loginError, setLoginError] = useState<string>('');
   const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
 
-  // App state
-  const [incidents, setIncidents] = useState<Incident[]>([]);
-  const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
+  // App state initialized with dummy incidents
+  const [incidents, setIncidents] = useState<Incident[]>(INITIAL_DUMMY_INCIDENTS);
+  const [selectedIncident, setSelectedIncident] = useState<Incident | null>(INITIAL_DUMMY_INCIDENTS[0]);
   const [showLogsModal, setShowLogsModal] = useState<boolean>(false);
 
-  // Load existing incidents & set up real-time socket listeners
+  // Load backend incidents & merge with dummy real-time data
   useEffect(() => {
     if (!isAuthenticated) return;
 
     axios.get(`${SERVER_URL}/api/incidents`)
       .then((res) => {
-        setIncidents(res.data);
-        const active = res.data.filter((inc: Incident) => inc.status !== 'Resolved');
-        if (active.length > 0) setSelectedIncident(active[0]);
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          setIncidents((prev) => {
+            // Filter out backend items that duplicate local dummy IDs
+            const existingIds = new Set(prev.map((i) => i.id));
+            const freshItems = res.data.filter((i: Incident) => !existingIds.has(i.id));
+            return [...freshItems, ...prev];
+          });
+        }
       })
       .catch((err) => console.error('Error fetching incidents:', err));
 
@@ -69,7 +138,6 @@ export default function AdminDashboard() {
     setLoginError('');
     setIsLoggingIn(true);
 
-    // Simulate authentication check delay
     setTimeout(() => {
       if (username === 'Road Safety' && password === 'admin@roadsafety') {
         setIsAuthenticated(true);
@@ -81,14 +149,26 @@ export default function AdminDashboard() {
   };
 
   const handleStatusChange = async (id: string, newStatus: Incident['status']) => {
+    // Optimistically update local state immediately so UI updates instantly
+    setIncidents((prev) =>
+      prev.map((inc) => (inc.id === id ? { ...inc, status: newStatus } : inc))
+    );
+
+    // Auto-select the next active incident if current selected one is resolved
+    const remainingActive = incidents.filter((inc) => inc.id !== id && inc.status !== 'Resolved');
+    if (selectedIncident?.id === id) {
+      setSelectedIncident(remainingActive.length > 0 ? remainingActive[0] : null);
+    }
+
+    // Attempt backend patch (swallows error quietly for local dummy items)
     try {
       await axios.patch(`${SERVER_URL}/api/incidents/${id}/status`, { status: newStatus });
     } catch (err) {
-      alert('Failed to update status on server.');
+      console.log('Dummy report updated locally (Backend sync skipped)');
     }
   };
 
-  // Filter active vs archived logs
+  // Active vs Resolved Filters
   const activeIncidents = incidents.filter((inc) => inc.status !== 'Resolved');
   const resolvedIncidents = incidents.filter((inc) => inc.status === 'Resolved');
 
@@ -173,7 +253,7 @@ export default function AdminDashboard() {
 
   return (
     <div style={{ display: 'flex', width: '100vw', height: '100vh', overflow: 'hidden', backgroundColor: '#f4f5f7', fontFamily: 'sans-serif' }}>
-      
+
       {/* Sidebar - Incident Queue */}
       <div style={{ width: '380px', height: '100vh', backgroundColor: '#fff', borderRight: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
         <div style={{ padding: '20px', backgroundColor: '#1e293b', color: '#fff', flexShrink: 0 }}>
@@ -182,45 +262,57 @@ export default function AdminDashboard() {
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
-          <h3 style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>Active Incidents ({activeIncidents.length})</h3>
-          {activeIncidents.map((inc) => (
-            <div
-              key={inc.id}
-              onClick={() => setSelectedIncident(inc)}
-              style={{
-                padding: '14px',
-                borderRadius: '8px',
-                marginBottom: '10px',
-                border: selectedIncident?.id === inc.id ? '2px solid #0284c7' : '1px solid #e2e8f0',
-                backgroundColor: selectedIncident?.id === inc.id ? '#f0f9ff' : '#fff',
-                cursor: 'pointer',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontWeight: 'bold', fontSize: '14px', color: '#0f172a' }}>{inc.id}</span>
-                <span
-                  style={{
-                    fontSize: '11px',
-                    padding: '2px 8px',
-                    borderRadius: '12px',
-                    fontWeight: 'bold',
-                    backgroundColor: inc.severity === 'Severe / Fatal' ? '#fee2e2' : '#fef3c7',
-                    color: inc.severity === 'Severe / Fatal' ? '#dc2626' : '#d97706',
-                  }}
-                >
-                  {inc.severity}
-                </span>
+          <h3 style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>
+            Active Incidents Queue ({activeIncidents.length})
+          </h3>
+
+          {activeIncidents.length === 0 ? (
+            <p style={{ fontSize: '13px', color: '#94a3b8', textAlign: 'center', marginTop: '20px' }}>
+              All incidents have been cleared and resolved!
+            </p>
+          ) : (
+            activeIncidents.map((inc) => (
+              <div
+                key={inc.id}
+                onClick={() => setSelectedIncident(inc)}
+                style={{
+                  padding: '14px',
+                  borderRadius: '8px',
+                  marginBottom: '10px',
+                  border: selectedIncident?.id === inc.id ? '2px solid #0284c7' : '1px solid #e2e8f0',
+                  backgroundColor: selectedIncident?.id === inc.id ? '#f0f9ff' : '#fff',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontWeight: 'bold', fontSize: '14px', color: '#0f172a' }}>{inc.id}</span>
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      padding: '2px 8px',
+                      borderRadius: '12px',
+                      fontWeight: 'bold',
+                      backgroundColor: inc.severity === 'Severe / Fatal' ? '#fee2e2' : inc.severity === 'Moderate' ? '#fef3c7' : '#e0f2fe',
+                      color: inc.severity === 'Severe / Fatal' ? '#dc2626' : inc.severity === 'Moderate' ? '#d97706' : '#0369a1',
+                    }}
+                  >
+                    {inc.severity}
+                  </span>
+                </div>
+                <p style={{ fontSize: '13px', color: '#334155', margin: '8px 0 4px', fontWeight: '500' }}>{inc.highway}</p>
+                <p style={{ fontSize: '11px', color: '#64748b', margin: 0 }}>
+                  Status: <strong style={{ color: inc.status === 'Dispatched' ? '#d97706' : '#64748b' }}>{inc.status}</strong>
+                </p>
               </div>
-              <p style={{ fontSize: '13px', color: '#334155', margin: '8px 0 4px', fontWeight: '500' }}>{inc.highway}</p>
-              <p style={{ fontSize: '11px', color: '#64748b', margin: 0 }}>Status: <strong>{inc.status}</strong></p>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
 
       {/* Main Map & Detail Panel */}
       <div style={{ flex: 1, height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
-        
+
         {/* Top Right Incident Logs Button */}
         <button
           onClick={() => setShowLogsModal(true)}
@@ -294,7 +386,7 @@ export default function AdminDashboard() {
           </div>
         ) : (
           <div style={{ height: '35%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
-            No active incidents in queue.
+            No active incident selected.
           </div>
         )}
       </div>
