@@ -16,7 +16,7 @@ interface Incident {
   image?: string;
 }
 
-const SERVER_URL = 'url_to_your_backend_server'; // https://highway-backend-production.up.railway.app
+const SERVER_URL = 'https://highway-backend-production.up.railway.app';
 
 // 6 Dummy Initial Incidents (Nigerian Highways)
 const INITIAL_DUMMY_INCIDENTS: Incident[] = [
